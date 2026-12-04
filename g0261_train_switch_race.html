@@ -753,6 +753,186 @@
       updateHUD();
     }
 
+    // =========================================================================
+    // 5. SIMULATION & TRAIN MOVEMENT LOGIC
+    // =========================================================================
+    function syncTrainPosition(train) {
+      const edge = edgesMap[train.edgeId];
+      if (!edge) return;
+      const n1 = nodesMap[edge.from];
+      const n2 = nodesMap[edge.to];
+      const nx = n1.nx + (n2.nx - n1.nx) * train.t;
+      const ny = n1.ny + (n2.ny - n1.ny) * train.t;
+      train.x = nx * width;
+      train.y = ny * height;
+      train.angle = Math.atan2((n2.ny - n1.ny) * height, (n2.nx - n1.nx) * width);
+      train.progressPct = Math.min(100, Math.max(0, Math.round(((nx - 0.07) / 0.85) * 100)));
+    }
+
+    function advanceTrain(train, dt, isPlayer) {
+      const edge = edgesMap[train.edgeId];
+      if (!edge) return;
+
+      const edgeLen = Math.max(0.02, getEdgeLengthNorm(edge));
+      const speedMult = isPlayer && boostHeld ? 1.65 : 1.0;
+      const distStep = train.speed * speedMult * dt;
+      train.t += distStep / edgeLen;
+
+      // Spawn steam puffs
+      train.smokeTimer -= dt * speedMult;
+      if (train.smokeTimer <= 0) {
+        train.smokeTimer = isPlayer ? 0.14 : 0.18;
+        particles.push({
+          x: train.x - Math.cos(train.angle) * 10,
+          y: train.y - Math.sin(train.angle) * 10,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -16 - Math.random() * 14,
+          r: isPlayer && boostHeld ? 6 : 4.5,
+          alpha: 0.7,
+          color: isPlayer ? '#e0f2fe' : '#ffe4e6'
+        });
+      }
+
+      // Check node arrival when t >= 1.0
+      if (train.t >= 1.0) {
+        const overflow = (train.t - 1.0) * edgeLen;
+        const arrivedNode = nodesMap[edge.to];
+
+        if (arrivedNode.type === 'finish') {
+          train.t = 1.0;
+          syncTrainPosition(train);
+          if (isPlayer) {
+            triggerWin();
+          } else {
+            triggerLose(
+              'RIVAL FINISHED FIRST!',
+              'The Red Rival Locomotive reached the terminal station ahead of your express. Divert switches earlier or hold BOOST on clear straightaways!'
+            );
+          }
+          return;
+        }
+
+        if (arrivedNode.type === 'bumper') {
+          train.t = 1.0;
+          syncTrainPosition(train);
+          if (isPlayer) {
+            sfx.playCrash();
+            triggerLose(
+              'DEAD-END BUFFER CRASH!',
+              'Your Blue Express ran into a closed siding bumper! Flip the switch junction before your train reaches it.'
+            );
+          } else {
+            // If rival hits a bumper (if player diverted rival onto a siding!), rival bounces back to previous node
+            train.t = 0.05;
+          }
+          return;
+        }
+
+        // Transition to next edge
+        let nextEdgeId = null;
+        if (arrivedNode.type === 'switch') {
+          nextEdgeId = arrivedNode.outEdges[arrivedNode.activeIndex];
+        } else {
+          const outs = getOutgoingEdges(arrivedNode.id);
+          if (outs.length > 0) {
+            nextEdgeId = outs[0].id;
+          }
+        }
+
+        if (nextEdgeId && edgesMap[nextEdgeId]) {
+          train.edgeId = nextEdgeId;
+          const nextLen = Math.max(0.02, getEdgeLengthNorm(edgesMap[nextEdgeId]));
+          train.t = Math.min(0.95, overflow / nextLen);
+        } else {
+          train.t = 1.0;
+        }
+      }
+
+      syncTrainPosition(train);
+    }
+
+    function update(dt) {
+      // Decay switch pulse animations
+      for (const node of Object.values(nodesMap)) {
+        if (node.pulse > 0) {
+          node.pulse = Math.max(0, node.pulse - dt * 2.5);
+        }
+      }
+
+      // Update floating feedback labels
+      for (let i = floatingLabels.length - 1; i >= 0; i--) {
+        floatingLabels[i].ny -= dt * 0.03;
+        floatingLabels[i].life -= dt;
+        if (floatingLabels[i].life <= 0) floatingLabels.splice(i, 1);
+      }
+
+      // Update steam particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.r += dt * 7;
+        p.alpha -= dt * 0.85;
+        if (p.alpha <= 0) particles.splice(i, 1);
+      }
+
+      if (gameState !== 'PLAYING') return;
+
+      elapsedTime += dt;
+      sfx.updateChug(dt, boostHeld ? 1.65 : 1.0, true);
+
+      // Update patrolling yard blockers
+      for (const b of activeBlockers) {
+        const edge = edgesMap[b.edgeId];
+        if (!edge) continue;
+        const edgeLen = Math.max(0.05, getEdgeLengthNorm(edge));
+        b.t += (b.dir * b.speed * 0.14 * dt) / edgeLen;
+        if (b.t >= 0.88) {
+          b.t = 0.88;
+          b.dir = -1;
+        } else if (b.t <= 0.12) {
+          b.t = 0.12;
+          b.dir = 1;
+        }
+        const n1 = nodesMap[edge.from];
+        const n2 = nodesMap[edge.to];
+        b.x = (n1.nx + (n2.nx - n1.nx) * b.t) * width;
+        b.y = (n1.ny + (n2.ny - n1.ny) * b.t) * height;
+        b.angle = Math.atan2((n2.ny - n1.ny) * height, (n2.nx - n1.nx) * width);
+
+        // Check collision with Player Train
+        const distPlayer = Math.hypot(playerTrain.x - b.x, playerTrain.y - b.y);
+        if (distPlayer < 26) {
+          sfx.playCrash();
+          triggerLose(
+            'COLLISION WITH YARD BLOCKER!',
+            `Your locomotive collided with the patrolling ${b.label}! Route onto an alternate track or time your crossing.`
+          );
+          return;
+        }
+      }
+
+      // Advance Player & Rival Trains
+      advanceTrain(playerTrain, dt, true);
+      if (gameState !== 'PLAYING') return;
+
+      advanceTrain(rivalTrain, dt, false);
+      if (gameState !== 'PLAYING') return;
+
+      // Check direct head-on / side collision between Player and Rival on shared bridges
+      const trainDist = Math.hypot(playerTrain.x - rivalTrain.x, playerTrain.y - rivalTrain.y);
+      if (trainDist < 24) {
+        sfx.playCrash();
+        triggerLose(
+          'JUNCTION COLLISION!',
+          'Your Blue Express and the Red Rival Locomotive collided on a shared crossing! Use the switches to separate your paths.'
+        );
+        return;
+      }
+
+      updateHUD();
+    }
+
   </script>
 </body>
 </html>
