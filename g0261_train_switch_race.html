@@ -652,6 +652,107 @@
       smokeTimer: 0
     };
 
+    // =========================================================================
+    // 4. LEVEL SETUP & GRAPH HELPERS
+    // =========================================================================
+    function getOutgoingEdges(nodeId) {
+      return currentLevel.edges.filter(e => e.from === nodeId);
+    }
+
+    function getEdgeLengthNorm(edge) {
+      const n1 = nodesMap[edge.from];
+      const n2 = nodesMap[edge.to];
+      return Math.hypot(n2.nx - n1.nx, n2.ny - n1.ny);
+    }
+
+    function loadLevel(index) {
+      selectedLevelIndex = index;
+      currentLevel = LEVELS[index];
+
+      // Deep clone nodes & edges
+      nodesMap = {};
+      for (const [id, node] of Object.entries(currentLevel.nodes)) {
+        nodesMap[id] = {
+          ...node,
+          id,
+          activeIndex: node.defaultIndex || 0,
+          pulse: 0
+        };
+      }
+
+      edgesMap = {};
+      for (const e of currentLevel.edges) {
+        edgesMap[e.id] = { ...e };
+      }
+
+      activeBlockers = currentLevel.blockers.map(b => ({
+        ...b,
+        x: 0,
+        y: 0,
+        angle: 0
+      }));
+
+      particles = [];
+      floatingLabels = [];
+      elapsedTime = 0;
+      switchesUsed = 0;
+      boostHeld = false;
+
+      // Initialize Player Train on first outgoing edge from P_START
+      const pStartEdges = getOutgoingEdges('P_START');
+      playerTrain.edgeId = pStartEdges[0].id;
+      playerTrain.t = 0;
+      playerTrain.speed = currentLevel.playerSpeed;
+      playerTrain.progressPct = 0;
+
+      // Initialize Rival Train on first outgoing edge from R_START
+      const rStartEdges = getOutgoingEdges('R_START');
+      rivalTrain.edgeId = rStartEdges[0].id;
+      rivalTrain.t = 0;
+      rivalTrain.speed = currentLevel.rivalSpeed;
+      rivalTrain.progressPct = 0;
+
+      syncTrainPosition(playerTrain);
+      syncTrainPosition(rivalTrain);
+
+      // Update UI
+      document.getElementById('hud-level-name').textContent =
+        `Level ${currentLevel.id}/5: ${currentLevel.name}`;
+      document.getElementById('btn-pause').textContent = 'PAUSE';
+      renderSwitchQuickbar();
+      updateHUD();
+
+      document.getElementById('modal-start').classList.add('hidden');
+      document.getElementById('modal-win').classList.add('hidden');
+      document.getElementById('modal-lose').classList.add('hidden');
+
+      gameState = 'PLAYING';
+      sfx.init();
+      sfx.playWhistle();
+    }
+
+    function toggleSwitch(nodeId) {
+      if (gameState !== 'PLAYING' && gameState !== 'PAUSED') return;
+      const node = nodesMap[nodeId];
+      if (!node || node.type !== 'switch') return;
+
+      node.activeIndex = (node.activeIndex + 1) % node.outEdges.length;
+      node.pulse = 1.0;
+      switchesUsed++;
+      sfx.playSwitchClack(node.activeIndex === 1);
+
+      floatingLabels.push({
+        nx: node.nx,
+        ny: node.ny - 0.04,
+        text: `SW #${node.switchNum} FLIPPED`,
+        color: '#fde047',
+        life: 0.85
+      });
+
+      renderSwitchQuickbar();
+      updateHUD();
+    }
+
   </script>
 </body>
 </html>
