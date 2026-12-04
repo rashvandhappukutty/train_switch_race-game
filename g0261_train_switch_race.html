@@ -1060,6 +1060,100 @@
       document.getElementById('modal-lose').classList.remove('hidden');
     }
 
+    // Event Listeners
+    document.getElementById('btn-play-selected').addEventListener('click', () => loadLevel(selectedLevelIndex));
+    document.getElementById('btn-restart').addEventListener('click', () => loadLevel(selectedLevelIndex));
+    document.getElementById('btn-win-replay').addEventListener('click', () => loadLevel(selectedLevelIndex));
+    document.getElementById('btn-lose-retry').addEventListener('click', () => loadLevel(selectedLevelIndex));
+
+    document.getElementById('btn-next-level').addEventListener('click', () => {
+      if (selectedLevelIndex < LEVELS.length - 1) {
+        loadLevel(selectedLevelIndex + 1);
+      } else {
+        document.getElementById('btn-stages').click();
+      }
+    });
+
+    document.getElementById('btn-stages').addEventListener('click', () => {
+      gameState = 'MENU';
+      renderLevelSelector();
+      document.getElementById('modal-win').classList.add('hidden');
+      document.getElementById('modal-lose').classList.add('hidden');
+      document.getElementById('modal-start').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-lose-stages').addEventListener('click', () => {
+      document.getElementById('btn-stages').click();
+    });
+
+    document.getElementById('btn-pause').addEventListener('click', () => {
+      if (gameState === 'PLAYING') {
+        gameState = 'PAUSED';
+        document.getElementById('btn-pause').textContent = 'RESUME';
+      } else if (gameState === 'PAUSED') {
+        gameState = 'PLAYING';
+        document.getElementById('btn-pause').textContent = 'PAUSE';
+      }
+    });
+
+    document.getElementById('btn-mute').addEventListener('click', () => {
+      const muted = sfx.toggleMute();
+      document.getElementById('icon-sound-on').classList.toggle('hidden', muted);
+      document.getElementById('icon-sound-off').classList.toggle('hidden', !muted);
+    });
+
+    const boostBtn = document.getElementById('btn-boost');
+    boostBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); boostHeld = true; });
+    boostBtn.addEventListener('pointerup', () => { boostHeld = false; });
+    boostBtn.addEventListener('pointerleave', () => { boostHeld = false; });
+
+    // Canvas Click / Tap directly on Switch Junctions
+    canvas.addEventListener('pointerdown', (e) => {
+      if (gameState !== 'PLAYING' && gameState !== 'PAUSED') return;
+      const rect = canvas.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      const clickY = e.clientY - rect.top;
+
+      let closestSwitch = null;
+      let minDist = 42; // Generous touch hit radius in px
+      for (const node of Object.values(nodesMap)) {
+        if (node.type !== 'switch') continue;
+        const sx = node.nx * width;
+        const sy = node.ny * height;
+        const d = Math.hypot(clickX - sx, clickY - sy);
+        if (d < minDist) {
+          minDist = d;
+          closestSwitch = node;
+        }
+      }
+
+      if (closestSwitch) {
+        toggleSwitch(closestSwitch.id);
+      }
+    });
+
+    // Keyboard shortcuts (1-9 for switches, Space for boost, P for pause, R for restart)
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        boostHeld = true;
+      } else if (e.code === 'KeyP') {
+        document.getElementById('btn-pause').click();
+      } else if (e.code === 'KeyR' && gameState !== 'MENU') {
+        loadLevel(selectedLevelIndex);
+      } else if (e.key >= '1' && e.key <= '9') {
+        const num = parseInt(e.key, 10);
+        const sw = Object.values(nodesMap).find(n => n.type === 'switch' && n.switchNum === num);
+        if (sw) toggleSwitch(sw.id);
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') {
+        boostHeld = false;
+      }
+    });
+
   </script>
 </body>
 </html>
