@@ -360,6 +360,232 @@
 
     const sfx = new RailAudio();
 
+    // =========================================================================
+    // 2. FIVE PROGRESSIVE RAILWAY LEVELS (GRAPH TOPOLOGY)
+    // =========================================================================
+    // Node types:
+    // - 'start_player': Blue Express spawn
+    // - 'start_rival': Red Rival spawn
+    // - 'switch': Interactive junction (has `switchNum`, `outEdges: [e0, e1]`, `defaultIndex`)
+    // - 'merge': Automatic converging junction (1 outgoing edge)
+    // - 'bumper': Dead-end buffer (crash if hit!)
+    // - 'finish': Checkered Finish Station
+    const LEVELS = [
+      {
+        id: 1,
+        name: "Valley Yard",
+        subtitle: "Training Layout • No Time Pressure",
+        description: "Learn how railway switches work! Click Switch 1, 2, and 3 (or press keys 1-3) to route your Blue Express around dead-end sidings to the Finish Station.",
+        playerSpeed: 0.095, // Normalized screen units per second (calm training pace)
+        rivalSpeed: 0.025,  // Very slow yard locomotive (no time pressure)
+        parSwitches: 3,
+        nodes: {
+          P_START: { nx: 0.08, ny: 0.35, type: 'start_player', label: 'EXPRESS DEPOT' },
+          R_START: { nx: 0.08, ny: 0.80, type: 'start_rival', label: 'LOCAL YARD' },
+          SW1:     { nx: 0.28, ny: 0.35, type: 'switch', switchNum: 1, outEdges: ['E_SW1_DEAD', 'E_SW1_MID'], defaultIndex: 0 },
+          DEAD1:   { nx: 0.45, ny: 0.17, type: 'bumper' },
+          SW2:     { nx: 0.50, ny: 0.52, type: 'switch', switchNum: 2, outEdges: ['E_SW2_DEAD', 'E_SW2_SW3'], defaultIndex: 0 },
+          DEAD2:   { nx: 0.68, ny: 0.70, type: 'bumper' },
+          SW3:     { nx: 0.72, ny: 0.36, type: 'switch', switchNum: 3, outEdges: ['E_SW3_DEAD', 'E_SW3_FIN'], defaultIndex: 0 },
+          DEAD3:   { nx: 0.86, ny: 0.18, type: 'bumper' },
+          R_MID:   { nx: 0.52, ny: 0.84, type: 'merge' },
+          FINISH:  { nx: 0.91, ny: 0.48, type: 'finish', label: 'VALLEY STATION' }
+        },
+        edges: [
+          { id: 'E_P0',       from: 'P_START', to: 'SW1' },
+          { id: 'E_SW1_DEAD', from: 'SW1',     to: 'DEAD1' },
+          { id: 'E_SW1_MID',  from: 'SW1',     to: 'SW2' },
+          { id: 'E_SW2_DEAD', from: 'SW2',     to: 'DEAD2' },
+          { id: 'E_SW2_SW3',  from: 'SW2',     to: 'SW3' },
+          { id: 'E_SW3_DEAD', from: 'SW3',     to: 'DEAD3' },
+          { id: 'E_SW3_FIN',  from: 'SW3',     to: 'FINISH' },
+          // Rival scenic loop
+          { id: 'E_R0',       from: 'R_START', to: 'R_MID' },
+          { id: 'E_R1',       from: 'R_MID',   to: 'FINISH' }
+        ],
+        blockers: []
+      },
+      {
+        id: 2,
+        name: "Crossing Express",
+        subtitle: "Rival Race & Moving Blocker",
+        description: "The Red Rival Express is racing you! Flip switches to dodge a patrolling yellow maintenance handcar and beat the rival to the finish.",
+        playerSpeed: 0.125,
+        rivalSpeed: 0.112,
+        parSwitches: 4,
+        nodes: {
+          P_START: { nx: 0.08, ny: 0.30, type: 'start_player', label: 'NORTH LINE' },
+          R_START: { nx: 0.08, ny: 0.72, type: 'start_rival', label: 'SOUTH EXPRESS' },
+          SW1:     { nx: 0.26, ny: 0.30, type: 'switch', switchNum: 1, outEdges: ['E_P_TOP', 'E_P_CROSS'], defaultIndex: 0 },
+          TOP_M:   { nx: 0.50, ny: 0.18, type: 'merge' },
+          SW2:     { nx: 0.44, ny: 0.48, type: 'switch', switchNum: 2, outEdges: ['E_MID_DEAD', 'E_MID_SW3'], defaultIndex: 0 },
+          DEAD1:   { nx: 0.60, ny: 0.63, type: 'bumper' },
+          SW3:     { nx: 0.68, ny: 0.34, type: 'switch', switchNum: 3, outEdges: ['E_SW3_TOP', 'E_SW3_FIN'], defaultIndex: 0 },
+          // Rival switches
+          R_SW4:   { nx: 0.36, ny: 0.74, type: 'switch', switchNum: 4, outEdges: ['E_R_FAST', 'E_R_DETOUR'], defaultIndex: 0 },
+          R_LOOP:  { nx: 0.62, ny: 0.85, type: 'merge' },
+          FINISH:  { nx: 0.91, ny: 0.48, type: 'finish', label: 'CROSSING TERMINAL' }
+        },
+        edges: [
+          { id: 'E_P0',       from: 'P_START', to: 'SW1' },
+          { id: 'E_P_TOP',    from: 'SW1',     to: 'TOP_M' },
+          { id: 'E_TOP_SW3',  from: 'TOP_M',   to: 'SW3' },
+          { id: 'E_P_CROSS',  from: 'SW1',     to: 'SW2' },
+          { id: 'E_MID_DEAD', from: 'SW2',     to: 'DEAD1' },
+          { id: 'E_MID_SW3',  from: 'SW2',     to: 'SW3' },
+          { id: 'E_SW3_TOP',  from: 'SW3',     to: 'FINISH' },
+          { id: 'E_SW3_FIN',  from: 'SW3',     to: 'R_LOOP' },
+          // Rival track
+          { id: 'E_R0',       from: 'R_START', to: 'R_SW4' },
+          { id: 'E_R_FAST',   from: 'R_SW4',   to: 'FINISH' },
+          { id: 'E_R_DETOUR', from: 'R_SW4',   to: 'R_LOOP' },
+          { id: 'E_RL_FIN',   from: 'R_LOOP',  to: 'FINISH' }
+        ],
+        blockers: [
+          // Patrolling yellow handcar on top straightaway E_TOP_SW3
+          { edgeId: 'E_TOP_SW3', t: 0.5, dir: 1, speed: 0.65, label: 'HANDCAR' }
+        ]
+      },
+      {
+        id: 3,
+        name: "Twin Bridges",
+        subtitle: "Shared Bottleneck & Dual Blockers",
+        description: "Both trains converge on the Central Bridge! Time Switch 2 to claim the direct span while diverting the rival onto the South Viaduct.",
+        playerSpeed: 0.135,
+        rivalSpeed: 0.132,
+        parSwitches: 4,
+        nodes: {
+          P_START: { nx: 0.07, ny: 0.25, type: 'start_player', label: 'WEST EXPRESS' },
+          R_START: { nx: 0.07, ny: 0.75, type: 'start_rival', label: 'RED ARROW' },
+          SW1:     { nx: 0.24, ny: 0.25, type: 'switch', switchNum: 1, outEdges: ['E_P_NORTH', 'E_P_BRIDGE'], defaultIndex: 0 },
+          N_YARD:  { nx: 0.45, ny: 0.15, type: 'merge' },
+          BRIDGE:  { nx: 0.40, ny: 0.50, type: 'merge' },
+          SW2:     { nx: 0.58, ny: 0.50, type: 'switch', switchNum: 2, outEdges: ['E_BR_SOUTH', 'E_BR_NORTH'], defaultIndex: 0 },
+          SW3:     { nx: 0.68, ny: 0.24, type: 'switch', switchNum: 3, outEdges: ['E_N_DEAD', 'E_N_FIN'], defaultIndex: 0 },
+          DEAD_N:  { nx: 0.84, ny: 0.13, type: 'bumper' },
+          SW4:     { nx: 0.72, ny: 0.76, type: 'switch', switchNum: 4, outEdges: ['E_S_FIN', 'E_S_DEAD'], defaultIndex: 1 },
+          DEAD_S:  { nx: 0.86, ny: 0.87, type: 'bumper' },
+          FINISH:  { nx: 0.92, ny: 0.50, type: 'finish', label: 'TWIN BRIDGES' }
+        },
+        edges: [
+          { id: 'E_P0',       from: 'P_START', to: 'SW1' },
+          { id: 'E_P_NORTH',  from: 'SW1',     to: 'N_YARD' },
+          { id: 'E_NY_SW3',   from: 'N_YARD',  to: 'SW3' },
+          { id: 'E_P_BRIDGE', from: 'SW1',     to: 'BRIDGE' },
+          { id: 'E_R0',       from: 'R_START', to: 'BRIDGE' },
+          { id: 'E_BR_SW2',   from: 'BRIDGE',  to: 'SW2' },
+          { id: 'E_BR_NORTH', from: 'SW2',     to: 'SW3' },
+          { id: 'E_BR_SOUTH', from: 'SW2',     to: 'SW4' },
+          { id: 'E_N_DEAD',   from: 'SW3',     to: 'DEAD_N' },
+          { id: 'E_N_FIN',    from: 'SW3',     to: 'FINISH' },
+          { id: 'E_S_FIN',    from: 'SW4',     to: 'FINISH' },
+          { id: 'E_S_DEAD',   from: 'SW4',     to: 'DEAD_S' }
+        ],
+        blockers: [
+          { edgeId: 'E_NY_SW3', t: 0.3, dir: 1, speed: 0.72, label: 'SHUNTER' },
+          { edgeId: 'E_S_FIN',  t: 0.7, dir: -1, speed: 0.65, label: 'CARGO' }
+        ]
+      },
+      {
+        id: 4,
+        name: "Freight Yard Maze",
+        subtitle: "6-Switch Interlocking Yard",
+        description: "Navigate a dense 6-switch freight interlocking yard! Avoid dead-end sidings and patrolling yard shunters while outrunning the Red Express.",
+        playerSpeed: 0.142,
+        rivalSpeed: 0.138,
+        parSwitches: 5,
+        nodes: {
+          P_START: { nx: 0.07, ny: 0.22, type: 'start_player', label: 'FREIGHT WEST' },
+          R_START: { nx: 0.07, ny: 0.78, type: 'start_rival', label: 'RED FREIGHT' },
+          SW1:     { nx: 0.22, ny: 0.22, type: 'switch', switchNum: 1, outEdges: ['E1_DEAD', 'E1_MID'], defaultIndex: 0 },
+          DEAD1:   { nx: 0.36, ny: 0.11, type: 'bumper' },
+          SW2:     { nx: 0.38, ny: 0.36, type: 'switch', switchNum: 2, outEdges: ['E2_UP', 'E2_DOWN'], defaultIndex: 1 },
+          UP_M:    { nx: 0.56, ny: 0.20, type: 'merge' },
+          SW3:     { nx: 0.52, ny: 0.52, type: 'switch', switchNum: 3, outEdges: ['E3_SW4', 'E3_SW5'], defaultIndex: 0 },
+          SW4:     { nx: 0.72, ny: 0.28, type: 'switch', switchNum: 4, outEdges: ['E4_DEAD', 'E4_FIN'], defaultIndex: 0 },
+          DEAD2:   { nx: 0.85, ny: 0.14, type: 'bumper' },
+          // Rival switches
+          SW5:     { nx: 0.32, ny: 0.78, type: 'switch', switchNum: 5, outEdges: ['E5_MAIN', 'E5_LOOP'], defaultIndex: 0 },
+          SW6:     { nx: 0.68, ny: 0.68, type: 'switch', switchNum: 6, outEdges: ['E6_FIN', 'E6_LOOP'], defaultIndex: 0 },
+          S_LOOP:  { nx: 0.54, ny: 0.86, type: 'merge' },
+          FINISH:  { nx: 0.92, ny: 0.48, type: 'finish', label: 'YARD CENTRAL' }
+        },
+        edges: [
+          { id: 'E_P0',    from: 'P_START', to: 'SW1' },
+          { id: 'E1_DEAD', from: 'SW1',     to: 'DEAD1' },
+          { id: 'E1_MID',  from: 'SW1',     to: 'SW2' },
+          { id: 'E2_UP',   from: 'SW2',     to: 'UP_M' },
+          { id: 'E_UP_4',  from: 'UP_M',    to: 'SW4' },
+          { id: 'E2_DOWN', from: 'SW2',     to: 'SW3' },
+          { id: 'E3_SW4',  from: 'SW3',     to: 'SW4' },
+          { id: 'E3_SW5',  from: 'SW3',     to: 'SW6' },
+          { id: 'E4_DEAD', from: 'SW4',     to: 'DEAD2' },
+          { id: 'E4_FIN',  from: 'SW4',     to: 'FINISH' },
+          // Rival edges
+          { id: 'E_R0',    from: 'R_START', to: 'SW5' },
+          { id: 'E5_MAIN', from: 'SW5',     to: 'SW6' },
+          { id: 'E5_LOOP', from: 'SW5',     to: 'S_LOOP' },
+          { id: 'E_SL_6',  from: 'S_LOOP',  to: 'SW6' },
+          { id: 'E6_FIN',  from: 'SW6',     to: 'FINISH' },
+          { id: 'E6_LOOP', from: 'SW6',     to: 'S_LOOP' }
+        ],
+        blockers: [
+          { edgeId: 'E_UP_4',  t: 0.25, dir: 1, speed: 0.78, label: 'YARD 01' },
+          { edgeId: 'E5_MAIN', t: 0.75, dir: -1, speed: 0.68, label: 'YARD 02' }
+        ]
+      },
+      {
+        id: 5,
+        name: "Grand Central Showdown",
+        subtitle: "7-Switch Master Terminal",
+        description: "The ultimate 7-switch terminal championship! Chain switches cleanly across three tiers, dodge fast patrol cars, and beat the Red Bullet to Grand Central.",
+        playerSpeed: 0.152,
+        rivalSpeed: 0.148,
+        parSwitches: 6,
+        nodes: {
+          P_START: { nx: 0.06, ny: 0.24, type: 'start_player', label: 'BLUE BULLET' },
+          R_START: { nx: 0.06, ny: 0.76, type: 'start_rival', label: 'RED BULLET' },
+          SW1:     { nx: 0.20, ny: 0.24, type: 'switch', switchNum: 1, outEdges: ['E1_A', 'E1_B'], defaultIndex: 1 },
+          SW2:     { nx: 0.22, ny: 0.76, type: 'switch', switchNum: 2, outEdges: ['E2_A', 'E2_B'], defaultIndex: 0 },
+          N_PASS:  { nx: 0.42, ny: 0.15, type: 'merge' },
+          CENTER:  { nx: 0.40, ny: 0.50, type: 'switch', switchNum: 3, outEdges: ['E3_N', 'E3_S'], defaultIndex: 0 },
+          S_PASS:  { nx: 0.44, ny: 0.85, type: 'merge' },
+          SW4:     { nx: 0.60, ny: 0.24, type: 'switch', switchNum: 4, outEdges: ['E4_DEAD', 'E4_SW6'], defaultIndex: 0 },
+          DEAD1:   { nx: 0.76, ny: 0.12, type: 'bumper' },
+          SW5:     { nx: 0.62, ny: 0.74, type: 'switch', switchNum: 5, outEdges: ['E5_SW7', 'E5_DEAD'], defaultIndex: 1 },
+          DEAD2:   { nx: 0.78, ny: 0.88, type: 'bumper' },
+          SW6:     { nx: 0.77, ny: 0.34, type: 'switch', switchNum: 6, outEdges: ['E6_FIN', 'E6_MID'], defaultIndex: 1 },
+          SW7:     { nx: 0.77, ny: 0.64, type: 'switch', switchNum: 7, outEdges: ['E7_MID', 'E7_FIN'], defaultIndex: 0 },
+          FINISH:  { nx: 0.93, ny: 0.49, type: 'finish', label: 'GRAND CENTRAL' }
+        },
+        edges: [
+          { id: 'E_P0',    from: 'P_START', to: 'SW1' },
+          { id: 'E1_A',    from: 'SW1',     to: 'N_PASS' },
+          { id: 'E1_B',    from: 'SW1',     to: 'CENTER' },
+          { id: 'E_R0',    from: 'R_START', to: 'SW2' },
+          { id: 'E2_A',    from: 'SW2',     to: 'CENTER' },
+          { id: 'E2_B',    from: 'SW2',     to: 'S_PASS' },
+          { id: 'E_NP_4',  from: 'N_PASS',  to: 'SW4' },
+          { id: 'E3_N',    from: 'CENTER',  to: 'SW4' },
+          { id: 'E3_S',    from: 'CENTER',  to: 'SW5' },
+          { id: 'E_SP_5',  from: 'S_PASS',  to: 'SW5' },
+          { id: 'E4_DEAD', from: 'SW4',     to: 'DEAD1' },
+          { id: 'E4_SW6',  from: 'SW4',     to: 'SW6' },
+          { id: 'E5_SW7',  from: 'SW5',     to: 'SW7' },
+          { id: 'E5_DEAD', from: 'SW5',     to: 'DEAD2' },
+          { id: 'E6_FIN',  from: 'SW6',     to: 'FINISH' },
+          { id: 'E6_MID',  from: 'SW6',     to: 'SW7' },
+          { id: 'E7_MID',  from: 'SW7',     to: 'SW6' },
+          { id: 'E7_FIN',  from: 'SW7',     to: 'FINISH' }
+        ],
+        blockers: [
+          { edgeId: 'E_NP_4', t: 0.4, dir: 1, speed: 0.85, label: 'PATROL A' },
+          { edgeId: 'E_SP_5', t: 0.6, dir: -1, speed: 0.80, label: 'PATROL B' },
+          { edgeId: 'E6_MID', t: 0.5, dir: 1, speed: 0.75, label: 'SHUTTLE' }
+        ]
+      }
+    ];
+
   </script>
 </body>
 </html>
