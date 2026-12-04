@@ -110,5 +110,77 @@
       </button>
     </div>
   </header>
+
+  <!-- MAIN CANVAS VIEWPORT -->
+  <main id="canvas-wrapper" class="relative flex-1 w-full overflow-hidden bg-emerald-950">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- BOTTOM QUICK-SWITCH BAR FOR MOBILE & KEYBOARD ACCESS -->
+    <div id="switch-quickbar" class="pointer-events-none absolute inset-x-0 bottom-3 px-3 flex justify-center z-10">
+      <div id="switch-buttons-container" class="pointer-events-auto flex flex-wrap justify-center gap-2 bg-slate-900/85 border border-amber-500/40 px-3 py-2 rounded-2xl backdrop-blur-md shadow-xl">
+        <!-- Populated dynamically with Switch 1..N buttons -->
+      </div>
+    </div>
+
+    <!-- MODAL OVERLAY: START / LEVEL SELECTOR -->
+    <div id="modal-start" class="absolute inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 z-30">
+      <div class="bg-slate-900 border-2 border-amber-400/60 rounded-3xl max-w-2xl w-full p-5 sm:p-7 shadow-2xl max-h-[92vh] overflow-y-auto">
+        <div class="flex items-center justify-between gap-3 mb-3">
+          <div>
+            <span class="inline-block bg-amber-400/20 border border-amber-400/40 text-amber-300 font-rail text-xs font-bold px-2.5 py-0.5 rounded-full mb-1">
+              RACING / VEHICLE • TRACK PUZZLE • 5 STAGES
+            </span>
+            <h2 class="font-rail text-2xl sm:text-4xl font-bold text-amber-300 tracking-wide">
+              G0261: TRAIN SWITCH RACE
+            </h2>
+          </div>
+          <div class="hidden sm:flex flex-col items-end text-right text-xs text-slate-400 font-rail">
+            <span>DIFFICULTY: <strong class="text-emerald-400">EASY → TACTICAL</strong></span>
+            <span>TOTAL SCORE: <strong id="start-best-score" class="text-amber-300">0</strong></span>
+          </div>
+        </div>
+
+        <p class="text-slate-300 text-xs sm:text-sm leading-relaxed mb-4">
+          Control the railway switch junctions to guide your <strong class="text-sky-400">Blue Express</strong> from the West Depot to the <strong class="text-amber-300">Checkered Finish Station</strong> ahead of the <strong class="text-rose-400">Red Rival Loco</strong>—without hitting dead-end buffers or patrolling yard blockers!
+        </p>
+
+        <!-- How to Play Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-5 text-xs">
+          <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+            <div class="font-rail font-bold text-amber-300 mb-1">1. FLIP SWITCHES</div>
+            <p class="text-slate-300 leading-snug">Click any numbered <strong class="text-white">Switch Junction</strong> on the track (or press keys <strong class="text-amber-300">1–7</strong>) to divert rails.</p>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+            <div class="font-rail font-bold text-sky-400 mb-1">2. OUTSMART RIVAL</div>
+            <p class="text-slate-300 leading-snug">Shared junctions affect <strong class="text-rose-400">both trains</strong>! Route yourself onto the express main line and divert the rival onto loops.</p>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+            <div class="font-rail font-bold text-emerald-400 mb-1">3. BOOST & AVOID</div>
+            <p class="text-slate-300 leading-snug">Hold <strong class="text-sky-300">SPACE</strong> or <strong class="text-sky-300">⚡ BOOST</strong> when your path is clear. Watch out for yellow patrolling handcars!</p>
+          </div>
+        </div>
+
+        <!-- 5 Stage Selector -->
+        <div class="mb-5">
+          <div class="flex justify-between items-center mb-2">
+            <h3 class="font-rail font-bold text-sm text-amber-300 uppercase tracking-wider">Select Railway Stage</h3>
+            <span class="text-[11px] text-slate-400">Click any stage to play</span>
+          </div>
+          <div id="level-grid" class="grid grid-cols-1 sm:grid-cols-5 gap-2">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-slate-800">
+          <div class="text-xs text-slate-400">
+            Tip: Press <strong class="text-slate-200">P</strong> anytime to pause and inspect track connections.
+          </div>
+          <button id="btn-play-selected" class="w-full sm:w-auto px-7 py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 active:scale-95 text-slate-950 font-rail font-bold text-base tracking-wide shadow-lg transition cursor-pointer">
+            START STAGE 1 ►
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
 </body>
 </html>
