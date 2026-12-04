@@ -1154,6 +1154,395 @@
       }
     });
 
+    // =========================================================================
+    // 7. 2D RAILWAY & LOCOMOTIVE RENDERING ENGINE
+    // =========================================================================
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function drawTrackEdge(edge, isActiveBranch) {
+      const n1 = nodesMap[edge.from];
+      const n2 = nodesMap[edge.to];
+      const x1 = n1.nx * width;
+      const y1 = n1.ny * height;
+      const x2 = n2.nx * width;
+      const y2 = n2.ny * height;
+
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx);
+
+      ctx.save();
+      ctx.translate(x1, y1);
+      ctx.rotate(ang);
+
+      // Gravel ballast bed
+      ctx.strokeStyle = isActiveBranch ? 'rgba(51, 65, 85, 0.95)' : 'rgba(30, 41, 59, 0.55)';
+      ctx.lineWidth = 22;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(len, 0);
+      ctx.stroke();
+
+      // Wooden sleepers / railway ties
+      ctx.fillStyle = isActiveBranch ? '#78350f' : '#451a03';
+      const tieStep = 14;
+      for (let d = 8; d < len - 6; d += tieStep) {
+        ctx.fillRect(d - 2.5, -9, 5, 18);
+      }
+
+      // Parallel steel rails
+      ctx.strokeStyle = isActiveBranch ? '#e2e8f0' : '#64748b';
+      ctx.lineWidth = isActiveBranch ? 2.5 : 1.8;
+      ctx.beginPath();
+      ctx.moveTo(0, -5);
+      ctx.lineTo(len, -5);
+      ctx.moveTo(0, 5);
+      ctx.lineTo(len, 5);
+      ctx.stroke();
+
+      // Glowing directional chevrons on active switch branches
+      if (isActiveBranch && n1.type === 'switch') {
+        const pulseOffset = (performance.now() * 0.04) % 28;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.2;
+        for (let d = 24 + pulseOffset; d < len - 22; d += 28) {
+          ctx.beginPath();
+          ctx.moveTo(d - 5, -4);
+          ctx.lineTo(d + 2, 0);
+          ctx.lineTo(d - 5, 4);
+          ctx.stroke();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function drawNodes() {
+      for (const node of Object.values(nodesMap)) {
+        const sx = node.nx * width;
+        const sy = node.ny * height;
+
+        if (node.type === 'bumper') {
+          // Red & White Dead-End Buffer Stop
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.fillStyle = '#ef4444';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          roundRect(ctx, -10, -14, 20, 28, 5);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#fecaca';
+          ctx.font = '700 9px "Chakra Petch", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('STOP', 0, 24);
+          ctx.restore();
+        } else if (node.type === 'finish') {
+          // Checkered Finish Terminal Platform
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 34, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Checkered banner box
+          roundRect(ctx, -18, -24, 36, 48, 8);
+          ctx.fillStyle = '#1e293b';
+          ctx.fill();
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+
+          // Checkered pattern inside
+          const sq = 7;
+          for (let r = 0; r < 5; r++) {
+            for (let c = 0; c < 4; c++) {
+              ctx.fillStyle = (r + c) % 2 === 0 ? '#ffffff' : '#0f172a';
+              ctx.fillRect(-14 + c * sq, -17 + r * sq, sq, sq);
+            }
+          }
+
+          ctx.fillStyle = '#fde047';
+          ctx.font = '700 11px "Chakra Petch", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(node.label || 'FINISH', 0, -31);
+          ctx.restore();
+        } else if (node.type === 'start_player' || node.type === 'start_rival') {
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.fillStyle = node.type === 'start_player' ? '#0284c7' : '#e11d48';
+          ctx.beginPath();
+          ctx.arc(0, 0, 12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = '700 10px "Chakra Petch", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(node.label, 0, -18);
+          ctx.restore();
+        } else if (node.type === 'switch') {
+          // Interactive Switch Junction Control Hub
+          ctx.save();
+          ctx.translate(sx, sy);
+
+          const scale = 1 + node.pulse * 0.25;
+          ctx.scale(scale, scale);
+
+          // Outer glow ring
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 23, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Switch circular housing
+          ctx.fillStyle = '#0f172a';
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, 17, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Switch number badge
+          ctx.fillStyle = '#fde047';
+          ctx.font = '700 14px "Chakra Petch", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${node.switchNum}`, 0, 1);
+
+          // Direction pointer needle toward active outgoing edge
+          const activeEdge = edgesMap[node.outEdges[node.activeIndex]];
+          if (activeEdge) {
+            const targetNode = nodesMap[activeEdge.to];
+            const ang = Math.atan2(
+              (targetNode.ny - node.ny) * height,
+              (targetNode.nx - node.nx) * width
+            );
+            ctx.rotate(ang);
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.moveTo(25, 0);
+            ctx.lineTo(17, -5);
+            ctx.lineTo(17, 5);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+      }
+    }
+
+    function drawLocomotive(train, isPlayer) {
+      ctx.save();
+      ctx.translate(train.x, train.y);
+      ctx.rotate(train.angle);
+
+      // Drop shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+      roundRect(ctx, -20, -10, 42, 24, 6);
+      ctx.fill();
+
+      // Locomotive Chassis
+      ctx.fillStyle = train.color;
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      roundRect(ctx, -22, -11, 44, 22, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Racing Stripe & Roof Cabin
+      ctx.fillStyle = train.accent;
+      ctx.fillRect(-18, -4, 34, 8);
+
+      ctx.fillStyle = '#1e293b';
+      roundRect(ctx, -16, -8, 13, 16, 3);
+      ctx.fill();
+
+      // Front Cowcatcher & Headlight
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.moveTo(22, -8);
+      ctx.lineTo(27, 0);
+      ctx.lineTo(22, 8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Headlight beam
+      ctx.fillStyle = isPlayer ? 'rgba(186, 230, 253, 0.35)' : 'rgba(254, 205, 211, 0.3)';
+      ctx.beginPath();
+      ctx.moveTo(25, -4);
+      ctx.lineTo(68, -18);
+      ctx.lineTo(68, 18);
+      ctx.lineTo(25, 4);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+
+      // Floating Tag above train
+      ctx.save();
+      ctx.font = '700 10px "Chakra Petch", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = isPlayer ? '#7dd3fc' : '#fda4af';
+      ctx.fillText(isPlayer ? 'YOU' : 'RIVAL', train.x, train.y - 18);
+      ctx.restore();
+    }
+
+    function drawBlocker(b) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+
+      // Yellow & Black Hazard Maintenance Car
+      ctx.fillStyle = '#eab308';
+      ctx.strokeStyle = '#1c1917';
+      ctx.lineWidth = 2;
+      roundRect(ctx, -15, -10, 30, 20, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Hazard diagonal stripes
+      ctx.fillStyle = '#1c1917';
+      ctx.fillRect(-8, -9, 5, 18);
+      ctx.fillRect(3, -9, 5, 18);
+
+      // Flashing amber beacon
+      const flash = Math.floor(performance.now() / 180) % 2 === 0;
+      ctx.fillStyle = flash ? '#ef4444' : '#fef08a';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function draw() {
+      // 1. Lush Valley / Yard Terrain Backdrop
+      const grad = ctx.createLinearGradient(0, 0, 0, height);
+      grad.addColorStop(0, '#143829');
+      grad.addColorStop(1, '#0c241b');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Subtle topographical grid lines
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+      ctx.lineWidth = 1;
+      const gridStep = 48;
+      for (let gx = 0; gx < width; gx += gridStep) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, height);
+        ctx.stroke();
+      }
+      for (let gy = 0; gy < height; gy += gridStep) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(width, gy);
+        ctx.stroke();
+      }
+
+      // 2. Stage Description Banner at Top of Canvas
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+      ctx.lineWidth = 1;
+      const bannerW = Math.min(width - 24, 680);
+      roundRect(ctx, width * 0.5 - bannerW * 0.5, 10, bannerW, 26, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fef3c7';
+      ctx.font = '600 11px "Inter", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(currentLevel.description, width * 0.5, 23, bannerW - 20);
+      ctx.restore();
+
+      // 3. Determine which edges are currently active
+      const activeEdgeSet = new Set();
+      for (const node of Object.values(nodesMap)) {
+        if (node.type === 'switch') {
+          activeEdgeSet.add(node.outEdges[node.activeIndex]);
+        } else {
+          for (const e of getOutgoingEdges(node.id)) {
+            activeEdgeSet.add(e.id);
+          }
+        }
+      }
+
+      // Draw inactive edges first, then active edges on top
+      for (const edge of currentLevel.edges) {
+        if (!activeEdgeSet.has(edge.id)) {
+          drawTrackEdge(edge, false);
+        }
+      }
+      for (const edge of currentLevel.edges) {
+        if (activeEdgeSet.has(edge.id)) {
+          drawTrackEdge(edge, true);
+        }
+      }
+
+      // 4. Draw Junctions, Bumpers & Stations
+      drawNodes();
+
+      // 5. Draw Patrolling Blockers
+      for (const b of activeBlockers) {
+        drawBlocker(b);
+      }
+
+      // 6. Draw Steam Particles
+      for (const p of particles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.alpha);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 7. Draw Locomotives
+      drawLocomotive(rivalTrain, false);
+      drawLocomotive(playerTrain, true);
+
+      // 8. Floating Switch Feedback Labels
+      for (const fl of floatingLabels) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, fl.life * 1.4);
+        ctx.font = '700 12px "Chakra Petch", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText(fl.text, fl.nx * width + 1, fl.ny * height + 1);
+        ctx.fillStyle = fl.color;
+        ctx.fillText(fl.text, fl.nx * width, fl.ny * height);
+        ctx.restore();
+      }
+
+      // 9. Paused Overlay Indicator
+      if (gameState === 'PAUSED') {
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+        ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = '#fde047';
+        ctx.font = '700 28px "Chakra Petch", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('PAUSED — CLICK SWITCHES TO PLAN YOUR ROUTE', width * 0.5, height * 0.5);
+        ctx.restore();
+      }
+    }
+
   </script>
 </body>
 </html>
