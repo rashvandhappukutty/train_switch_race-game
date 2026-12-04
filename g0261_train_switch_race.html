@@ -256,5 +256,110 @@
       </div>
     </div>
   </main>
+
+  <script>
+    /**
+     * G0261: TRAIN SWITCH RACE
+     * Single-Screen 2D HTML5 Canvas Railway Graph & Switch Racing Game
+     *
+     * Architecture:
+     * - Directed Railway Node & Edge Graph with normalized coordinates (nx: 0..1, ny: 0..1)
+     * - Switch Nodes store `outEdges: [edgeIdA, edgeIdB]` and `activeIndex: 0 | 1`
+     * - Dead-End Bumper Nodes cause immediate derailment if entered
+     * - Finish Node crowns whichever train (Player or Rival) arrives first
+     * - Moving Blockers patrol along dedicated track edges with collision detection
+     * - Procedural Web Audio API sound effects (switch clack, train whistle, chug, crash, fanfare)
+     */
+
+    // =========================================================================
+    // 1. PROCEDURAL WEB AUDIO ENGINE
+    // =========================================================================
+    class RailAudio {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.chugTimer = 0;
+      }
+
+      init() {
+        if (this.ctx) return;
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+        } catch (e) {
+          console.warn('Web Audio unavailable:', e);
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+      }
+
+      playTone(freq, type, duration, vol = 0.15, slideFreq = null, delay = 0) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+
+        const now = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideFreq) {
+          osc.frequency.exponentialRampToValueAtTime(slideFreq, now + duration);
+        }
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      playSwitchClack(isAlt) {
+        // Metallic railway point lever clack
+        this.playTone(isAlt ? 420 : 340, 'square', 0.06, 0.16, 140, 0);
+        this.playTone(isAlt ? 620 : 510, 'triangle', 0.09, 0.18, 220, 0.045);
+      }
+
+      playWhistle() {
+        // Two-tone brass steam whistle
+        this.playTone(587.33, 'triangle', 0.28, 0.14, 580, 0);
+        this.playTone(739.99, 'triangle', 0.28, 0.12, 732, 0);
+        this.playTone(587.33, 'triangle', 0.36, 0.14, 575, 0.32);
+        this.playTone(739.99, 'triangle', 0.36, 0.12, 728, 0.32);
+      }
+
+      updateChug(dt, speedMult, active) {
+        if (this.muted || !active) return;
+        this.chugTimer -= dt * speedMult;
+        if (this.chugTimer <= 0) {
+          this.chugTimer = 0.24;
+          this.playTone(95, 'sawtooth', 0.055, 0.045, 55, 0);
+        }
+      }
+
+      playCrash() {
+        this.playTone(140, 'sawtooth', 0.35, 0.25, 38, 0);
+        this.playTone(95, 'square', 0.32, 0.22, 30, 0.04);
+      }
+
+      playWin() {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((n, i) => this.playTone(n, 'triangle', 0.26, 0.16, null, i * 0.09));
+      }
+
+      playLose() {
+        const notes = [349.23, 311.13, 277.18, 220];
+        notes.forEach((n, i) => this.playTone(n, 'sawtooth', 0.28, 0.14, null, i * 0.12));
+      }
+    }
+
+    const sfx = new RailAudio();
+
+  </script>
 </body>
 </html>
