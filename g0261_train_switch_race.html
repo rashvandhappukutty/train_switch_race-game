@@ -933,6 +933,133 @@
       updateHUD();
     }
 
+    // =========================================================================
+    // 6. HUD, QUICKBAR & MODAL HANDLERS
+    // =========================================================================
+    function updateHUD() {
+      document.getElementById('hud-you-pct').textContent = `${playerTrain.progressPct}%`;
+      document.getElementById('hud-rival-pct').textContent = `${rivalTrain.progressPct}%`;
+      document.getElementById('hud-you-bar').style.width = `${playerTrain.progressPct}%`;
+      document.getElementById('hud-rival-bar').style.width = `${rivalTrain.progressPct}%`;
+
+      document.getElementById('hud-switches').textContent = switchesUsed;
+      document.getElementById('hud-timer').textContent = `${elapsedTime.toFixed(1)}s`;
+
+      const liveScore = Math.max(
+        0,
+        1000 + (playerTrain.progressPct - rivalTrain.progressPct) * 8 - switchesUsed * 25
+      );
+      document.getElementById('hud-score').textContent = Math.round(liveScore).toLocaleString();
+    }
+
+    function renderSwitchQuickbar() {
+      const container = document.getElementById('switch-buttons-container');
+      container.innerHTML = '';
+
+      const switches = Object.values(nodesMap)
+        .filter(n => n.type === 'switch')
+        .sort((a, b) => a.switchNum - b.switchNum);
+
+      switches.forEach(sw => {
+        const btn = document.createElement('button');
+        const isAlt = sw.activeIndex === 1;
+        btn.className = `px-3 py-1.5 rounded-xl font-rail font-bold text-xs sm:text-sm border transition flex items-center gap-1.5 cursor-pointer active:scale-95 ${
+          isAlt
+            ? 'bg-amber-400 text-slate-950 border-amber-200 shadow-md shadow-amber-500/20'
+            : 'bg-slate-800 text-amber-300 border-amber-500/50 hover:bg-slate-700'
+        }`;
+        btn.innerHTML = `
+          <span>SW #${sw.switchNum}</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded ${isAlt ? 'bg-slate-950 text-amber-300' : 'bg-slate-950 text-sky-300'}">
+            ${isAlt ? 'ALT' : 'MAIN'}
+          </span>
+        `;
+        btn.addEventListener('click', () => toggleSwitch(sw.id));
+        container.appendChild(btn);
+      });
+    }
+
+    function renderLevelSelector() {
+      const grid = document.getElementById('level-grid');
+      grid.innerHTML = '';
+      LEVELS.forEach((lvl, idx) => {
+        const isSel = idx === selectedLevelIndex;
+        const btn = document.createElement('button');
+        btn.className = `text-left p-2.5 rounded-2xl border transition flex flex-col justify-between cursor-pointer ${
+          isSel
+            ? 'bg-amber-400/20 border-amber-300 shadow-md'
+            : 'bg-slate-950/80 border-slate-800 hover:border-amber-400/50'
+        }`;
+        btn.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <span class="font-rail font-bold text-xs ${isSel ? 'text-amber-300' : 'text-slate-400'}">STAGE ${lvl.id}</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 text-sky-300 font-rail">${Object.values(lvl.nodes).filter(n => n.type === 'switch').length} SW</span>
+            </div>
+            <div class="font-rail font-bold text-xs sm:text-sm text-white leading-tight mb-1">${lvl.name}</div>
+            <div class="text-[10px] text-slate-400 leading-tight">${lvl.subtitle}</div>
+          </div>
+          <div class="mt-2 pt-1.5 border-t border-slate-800 flex justify-between items-center text-[10px] font-rail">
+            <span class="text-slate-500">BEST</span>
+            <span class="text-emerald-400 font-bold">${bestScores[idx] > 0 ? bestScores[idx] : '—'}</span>
+          </div>
+        `;
+        btn.addEventListener('click', () => {
+          selectedLevelIndex = idx;
+          document.getElementById('btn-play-selected').textContent = `START STAGE ${lvl.id} ►`;
+          renderLevelSelector();
+        });
+        btn.addEventListener('dblclick', () => loadLevel(idx));
+        grid.appendChild(btn);
+      });
+
+      const totalBest = bestScores.reduce((a, b) => a + b, 0);
+      document.getElementById('start-best-score').textContent = totalBest.toLocaleString();
+      document.getElementById('btn-play-selected').textContent = `START STAGE ${selectedLevelIndex + 1} ►`;
+    }
+
+    function triggerWin() {
+      gameState = 'WIN';
+      sfx.playWin();
+
+      const marginBonus = Math.max(100, (100 - rivalTrain.progressPct) * 12);
+      const efficiencyBonus = Math.max(0, (currentLevel.parSwitches + 3 - switchesUsed) * 60);
+      const speedBonus = Math.max(0, Math.round((35 - elapsedTime) * 15));
+      const finalScore = 1000 + marginBonus + efficiencyBonus + speedBonus;
+
+      if (finalScore > bestScores[selectedLevelIndex]) {
+        bestScores[selectedLevelIndex] = finalScore;
+      }
+
+      document.getElementById('hud-score').textContent = finalScore.toLocaleString();
+
+      const isFinal = selectedLevelIndex === LEVELS.length - 1;
+      document.getElementById('win-badge').textContent = isFinal
+        ? 'RAILWAY CHAMPION — ALL 5 STAGES CLEARED!'
+        : `STAGE ${currentLevel.id}/5 CLEARED!`;
+      document.getElementById('win-title').textContent = isFinal
+        ? 'MASTER DISPATCHER!'
+        : `${currentLevel.name.toUpperCase()} WON!`;
+      document.getElementById('win-time').textContent = `${elapsedTime.toFixed(1)}s`;
+      document.getElementById('win-switches').textContent = `${switchesUsed} (Par: ${currentLevel.parSwitches})`;
+      document.getElementById('win-margin').textContent = `+${marginBonus} pts`;
+      document.getElementById('win-score').textContent = finalScore.toLocaleString();
+
+      document.getElementById('btn-next-level').textContent = isFinal
+        ? 'STAGE SELECTOR ►'
+        : `STAGE ${currentLevel.id + 1} ►`;
+
+      document.getElementById('modal-win').classList.remove('hidden');
+    }
+
+    function triggerLose(title, reason) {
+      gameState = 'LOSE';
+      sfx.playLose();
+      document.getElementById('lose-title').textContent = title;
+      document.getElementById('lose-reason').textContent = reason;
+      document.getElementById('modal-lose').classList.remove('hidden');
+    }
+
   </script>
 </body>
 </html>
