@@ -5,3 +5,10 @@ A 2D HTML5 Canvas railway graph and switch-routing race game. Flip track junctio
 ## Running the Game
 
 Open `g0261_train_switch_race.html` directly in any modern browser.
+
+## Controls
+
+- **Flip Switch Junction:** Click directly on any numbered switch node on the track, click its button in the bottom Quick-Switch Bar, or press keys `1`–`9`
+- **Express Boost:** Hold `Space` or press and hold `⚡ BOOST` (`1.65×` speed)
+- **Pause & Plan:** Press `P` or click `PAUSE` (switches can still be toggled while paused)
+- **Restart Stage:** Press `R` or click `↻ RESTART`
